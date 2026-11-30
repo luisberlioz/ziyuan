@@ -1,0 +1,1586 @@
+% =============================================================================
+%  Capítulo 6: Restricciones y dualidad
+%  Basado en:
+%    Steven L. Brunton, "Optimization: A Bootcamp for Machine Learning,
+%    Inverse Problems, and Control", Cambridge University Press, 2026.
+%    Capítulo 6, secciones 6.1--6.6 (pp. 203--267).
+%
+%  Compilar:  make
+% =============================================================================
+
+\documentclass[10pt,aspectratio=169]{beamer}
+
+% --- Idioma y codificación ---------------------------------------------------
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish,es-nodecimaldot]{babel}
+
+% --- Matemáticas -------------------------------------------------------------
+\usepackage{amsmath,amssymb,mathtools}
+
+% --- Tablas, figuras y código -------------------------------------------------
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{graphicx}
+\usepackage{listings}
+\usepackage{xcolor}
+
+% --- Colores -----------------------------------------------------------------
+\definecolor{unah}{RGB}{0,82,155}
+\definecolor{acento}{RGB}{0,135,110}
+\definecolor{alerta}{RGB}{180,75,45}
+\definecolor{claro}{RGB}{235,244,250}
+
+\setbeamercolor{structure}{fg=unah}
+\setbeamercolor{frametitle}{fg=unah}
+\setbeamercolor{itemize item}{fg=acento}
+\setbeamercolor{itemize subitem}{fg=unah}
+\setbeamercolor{block title}{fg=white,bg=unah}
+\setbeamercolor{block body}{bg=claro}
+\setbeamertemplate{itemize item}{\color{acento}\scriptsize$\blacktriangleright$}
+\setbeamertemplate{itemize subitem}{\color{unah}\scriptsize$\bullet$}
+\setbeamertemplate{blocks}[rounded][shadow=false]
+
+% --- Plantillas --------------------------------------------------------------
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{footline}[frame number]
+\setbeamersize{text margin left=7mm,text margin right=7mm}
+
+% --- Atajos ------------------------------------------------------------------
+\newcommand{\fuente}{\vfill{\scriptsize\color{gray}Brunton, \emph{Optimization Bootcamp}, Cap.~6}}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\norm}[1]{\left\lVert #1 \right\rVert}
+\newcommand{\prox}{\operatorname{prox}}
+\newcommand{\proj}{\operatorname{proj}}
+\newcommand{\argmin}{\operatorname*{arg\,min}}
+\newcommand{\argmax}{\operatorname*{arg\,max}}
+\newcommand{\sign}{\operatorname{sign}}
+\newcommand{\rank}{\operatorname{rank}}
+\newcommand{\tr}{\operatorname{tr}}
+\newcommand{\ind}{\mathbf{1}}
+
+\lstdefinestyle{pythontiny}{
+  language=Python,
+  basicstyle=\ttfamily\tiny,
+  keywordstyle=\color{acento}\bfseries,
+  commentstyle=\color{gray},
+  stringstyle=\color{alerta},
+  showstringspaces=false,
+  columns=fullflexible,
+  keepspaces=true,
+  frame=single,
+  rulecolor=\color{unah!35},
+  backgroundcolor=\color{gray!4},
+  breaklines=true,
+  tabsize=4
+}
+
+\title{Cap. 6: Restricciones y Dualidad}
+\subtitle{Multiplicadores de Lagrange, KKT, dualidad, punto interior, ADMM y cálculo de variaciones}
+\author{Luis Berlioz}
+\institute{UNAH}
+\date{\today}
+
+% =============================================================================
+\begin{document}
+% =============================================================================
+
+\begin{frame}
+  \titlepage
+\end{frame}
+
+\begin{frame}{Contenido}
+  \tableofcontents
+\end{frame}
+
+% =============================================================================
+\section{El problema con restricciones}
+% =============================================================================
+
+\begin{frame}{Por qué restringir}
+  \small
+  Las restricciones son parte esencial de casi todo problema real: recursos,
+  tiempo, propiedades de materiales, costo.
+  \vspace{2mm}
+  \begin{block}{Tres objetivos del capítulo}
+    \small
+    \begin{enumerate}
+      \item Manejar restricciones de forma \textbf{tratable}: multiplicadores de
+        Lagrange y condiciones \textbf{KKT}.
+      \item Introducir la \textbf{dualidad}, que sostiene los algoritmos
+        avanzados: punto interior (\S6.4) y ADMM (\S6.5).
+      \item Discutir problemas de \textbf{dimensión infinita}, donde el objetivo
+        es un \emph{funcional} de una función a optimizar.
+    \end{enumerate}
+  \end{block}
+  \vspace{1mm}
+  {\footnotesize\color{gray}Hasta aquí: problemas sin restricciones (Cap.~2, 4)
+  o con las más simples (LP, Cap.~3).}
+  \fuente
+\end{frame}
+
+\begin{frame}{La intuición geométrica central}
+  \small
+  \begin{block}{Idea que recorre todo el capítulo}
+    En un óptimo local, \textbf{el gradiente del objetivo no tiene ninguna
+    dirección tangente a las restricciones}.
+  \end{block}
+  \begin{itemize}
+    \item Por tanto $\nabla f$ debe estar en el espacio generado por las
+      \textbf{normales} de las restricciones:
+      \[
+        \nabla f(x^{*}) = -\sum_{j}\lambda_j \nabla h_j(x^{*}).
+      \]
+    \item Los coeficientes de esa combinación lineal son los
+      \textbf{multiplicadores de Lagrange}.
+    \item Si $\nabla f$ tuviera una componente tangente, moverse en esa
+      dirección \emph{factible} mejoraría el objetivo: el punto no sería óptimo.
+  \end{itemize}
+  \fuente
+\end{frame}
+
+% =============================================================================
+\section{Multiplicadores de Lagrange}
+% =============================================================================
+
+\begin{frame}{El Lagrangiano como problema minimax}
+  \small
+  El problema restringido más simple usa igualdades $h(x)=0$:
+  \[
+    \min_x f(x)\quad\text{s.t.}\quad h(x)=0
+    \qquad\text{\scriptsize\textcolor{gray}{(6.1a), (6.1b)}}
+  \]
+  Sustituyendo la penalización infinita $\delta_0(h(x))$ por $\lambda^{T}h(x)$ y
+  tomando el supremo sobre $\lambda$:
+  \[
+    \min_x\ \sup_{\lambda}\ f(x)+\lambda^{T}h(x),
+    \qquad L(x,\lambda)=f(x)+\lambda^{T}h(x) \tag{6.2}
+  \]
+  \begin{itemize}
+    \item Si la restricción se viola, el supremo interior es $\infty$; si se
+      satisface, el problema se reduce a (6.1). Ejemplo: $\sup_{\lambda}\lambda x$
+      vale $\infty$ si $x\neq 0$ y $0$ si $x=0$.
+    \item Intercambiar $\min$ y $\max$ da el \textbf{dual}, una cota inferior:
+      \[
+        \min_x\max_{\lambda}L \ \ge\ \max_{\lambda}\min_x L. \tag{6.3}
+      \]
+  \end{itemize}
+  \begin{block}{Panel 6.1 --- Desigualdad minimax}
+    \scriptsize
+    Para cualquier $f:X\times Y\to\R$:
+    $\min_{x}\max_{y} f(x,y)\ \ge\ \max_{y}\min_{x} f(x,y)$.
+    Vale siempre (sin convexidad). Es el marco de los juegos de suma cero: el
+    primer jugador se compromete sin conocer la estrategia del otro, y está en
+    desventaja.
+  \end{block}
+  \fuente
+\end{frame}
+
+\begin{frame}{Geometría: $\nabla f$ debe ser normal a la restricción}
+  \small
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{.54\textwidth}
+      \begin{itemize}
+        \item Una dirección $d$ es \textbf{tangente} a $h(x)=0$ si
+          $\nabla h(x)\cdot d=0$: son las direcciones factibles.
+        \item Si $\nabla f$ mejora en alguna dirección tangente, se puede
+          mejorar: el punto \textbf{no} es óptimo.
+        \item En un óptimo $\nabla f$ no tiene componente tangente: es
+          \textbf{paralelo} a $\nabla h$ (una sola restricción en 2D).
+        \item Con varias: $\nabla f$ vive en el espacio de las normales
+          $\operatorname{span}\{\nabla h_j\}$.
+      \end{itemize}
+      En $x_s$ (subóptimo) la tangente y la normal del objetivo no son
+      ortogonales; en $x^{*}$ sí.
+    \end{column}
+    \begin{column}{.42\textwidth}
+      \centering
+      \includegraphics[width=\textwidth]{images/fig_6_1.png}
+      \vspace{-1mm}
+      {\scriptsize\color{gray}Fig.~6.1 (p.~207).}
+    \end{column}
+  \end{columns}
+  \fuente
+\end{frame}
+
+\begin{frame}{Condiciones de primer orden (estacionariedad)}
+  \small
+  Para que $(x^{*},\lambda^{*})$ sea óptimo, el gradiente del Lagrangiano se
+  anula en ambos bloques de variables:
+  \[
+    \nabla_x L(x^{*},\lambda^{*})=0,\qquad
+    \nabla_\lambda L(x^{*},\lambda^{*})=0
+    \qquad\text{\scriptsize\textcolor{gray}{(6.4a), (6.4b)}}
+  \]
+  \begin{itemize}
+    \item $\nabla_\lambda L=0\ \Longrightarrow\ h(x^{*})=0$: se cumple la
+      restricción.
+    \item $\nabla_x L=0\ \Longrightarrow\ \nabla f(x^{*})+\lambda^{*T}\nabla h(x^{*})=0$,
+      es decir
+      \[
+        \nabla f(x^{*})=-\,\lambda^{*}\nabla h(x^{*}) \tag{6.8}
+      \]
+      con una sola restricción.
+  \end{itemize}
+  \begin{block}{Lectura}
+    \small
+    $\lambda$ es el \textbf{reescalamiento exacto de las normales}: mide cuánto
+    pesa cada restricción en el equilibrio del gradiente.
+  \end{block}
+  \fuente
+\end{frame}
+
+\begin{frame}{E6.1 --- Simple Example: lineal sobre el círculo unitario}
+  \small
+  \[
+    \min_{x,y}\ x+2y\quad\text{s.t.}\quad x^{2}+y^{2}=1
+  \]
+  No convexo \emph{por la restricción}. Con
+  $L=x+2y+\lambda(x^{2}+y^{2}-1)$:
+  \[
+    x^{*}=-\frac{1}{2\lambda},\quad y^{*}=-\frac{1}{\lambda}
+    \ \Longrightarrow\ \max_{\lambda}\Big(\frac{-5}{4\lambda}-\lambda\Big)
+    \ \Longrightarrow\ \lambda^{*}=\frac{\sqrt{5}}{2} \tag{6.9}
+  \]
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{.52\textwidth}
+      \begin{itemize}
+        \item Valor dual $=-\sqrt{5}$, valor primal $=-\sqrt{5}$:
+          \textbf{brecha de dualidad cero}.
+        \item El punto es el óptimo \textbf{global} aunque el problema sea no
+          convexo: el dual es cóncavo en $\lambda>0$ y $x,y$ son únicos para cada
+          $\lambda$.
+      \end{itemize}
+    \end{column}
+    \begin{column}{.44\textwidth}
+      \centering
+      \includegraphics[width=\textwidth]{images/fig_6_2.png}
+      \vspace{-1mm}
+      {\scriptsize\color{gray}Fig.~6.2 (p.~210): $L(x,y,\lambda)$ para
+      $\lambda=0,\ 0.75\lambda^{*},\ \lambda^{*},\ 2\lambda^{*}$.}
+    \end{column}
+  \end{columns}
+  \vspace{-1mm}
+  {\scriptsize\color{gray}El multiplicador pesa la restricción hasta que el
+  óptimo del Lagrangiano aterriza \emph{sobre} la frontera.}
+  \fuente
+\end{frame}
+
+\begin{frame}{Muchas restricciones: espacio tangente y normal}
+  \small
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{.54\textwidth}
+      Con $h(x)=0$ (varias), el \textbf{espacio tangente} es
+      \[
+        T_x=\{\,d \mid \nabla h_j(x)\cdot d=0\ \ \forall j\,\} \tag{6.10}
+      \]
+      y $N_x=\operatorname{span}\{\nabla h_j(x)\}$, con
+      $\R^{n}=T_x\oplus N_x$. Para que $\nabla f$ no tenga componente tangente:
+      \[
+        \nabla f(x^{*})=-\lambda_j\nabla h_j(x^{*}). \tag{6.11}
+      \]
+      Los $\lambda_j$ son las \textbf{coordenadas de $\nabla f$ en la base de
+      normales}.
+    \end{column}
+    \begin{column}{.42\textwidth}
+      \centering
+      \includegraphics[width=\textwidth]{images/fig_6_3.png}
+      \vspace{-1mm}
+      {\scriptsize\color{gray}Fig.~6.3 (p.~211): dos restricciones $h_1,h_2$ con
+      sus tangentes $T_j$ y normales $n_j$.}
+    \end{column}
+  \end{columns}
+  \fuente
+\end{frame}
+
+\begin{frame}{R6.5--R6.6 --- ``Tilt and match'' y suficiencia}
+  \small
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{.52\textwidth}
+      \textbf{R6.5 --- Tilt and match.} $\lambda$ define una familia de
+      objetivos \emph{inclinados} $f_\lambda(x)=f(x)+\lambda^{T}h(x)$. Se varía
+      $\lambda$ hasta que un conjunto de nivel sea \textbf{tangente} a
+      $h(x)=0$; allí $\nabla f+\lambda^{T}\nabla h=0$.
+      \vspace{2mm}
+
+      \textbf{R6.6 --- Convexidad.} Las condiciones son \emph{necesarias}. Son
+      \emph{suficientes} si el problema es convexo ($h$ afín, $f$ convexa). Si
+      no, sólo identifican un punto estacionario.
+    \end{column}
+    \begin{column}{.44\textwidth}
+      \centering
+      \includegraphics[width=.92\textwidth]{images/fig_6_4.png}
+      \vspace{-2mm}
+      {\scriptsize\color{gray}Fig.~6.4 (p.~212): tres puntos estacionarios:
+      $x_1$ mín.\ local, $x_2$ máx.\ local, $x^{*}$ mín.\ global.}
+    \end{column}
+  \end{columns}
+  \vspace{-1mm}
+  {\scriptsize\color{gray}Segundo orden: con $T_x=\{d\mid\nabla h\cdot d=0\}$,
+  $d^{T}\nabla^2_{xx}L\,d>0$ para todo $d\in T_x$ da mínimo local estricto.}
+  \fuente
+\end{frame}
+
+\begin{frame}{R6.7 --- Condiciones de regularidad (constraint qualifications)}
+  \small
+  Los multiplicadores exigen condiciones leves que descartan casos patológicos
+  (restricciones activas linealmente dependientes, región factible sin interior).
+  \begin{block}{Para igualdades: rango completo del jacobiano}
+    \small
+    Los gradientes de las restricciones activas deben ser linealmente
+    independientes en $x^{*}$:
+    \[
+      \rank\big[\nabla h_1(x^{*})\ \cdots\ \nabla h_m(x^{*})\big]=m
+    \]
+  \end{block}
+  \begin{itemize}
+    \item Garantiza que el conjunto de direcciones factibles tenga la dimensión
+      esperada.
+    \item Si los gradientes son dependientes, la región puede ser
+      \textbf{degenerada} y \textbf{puede no existir ningún multiplicador}
+      estacionario, aun en un punto que minimiza y es factible.
+    \item Ejemplo: dos restricciones en 2D con gradientes en la misma dirección
+      (rectas paralelas): región vacía o mal definida.
+  \end{itemize}
+  \fuente
+\end{frame}
+
+\begin{frame}{Historia: Lagrange y la fuerza normal}
+  \small
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{.56\textwidth}
+      \begin{itemize}
+        \item Lagrange introdujo el método para \textbf{eliminar las fuerzas de
+          restricción} en mecánica holonómica.
+        \item Bloque deslizando por un plano inclinado sin fricción: la gravedad
+          tira con $-gm$; la rampa aplica una \textbf{fuerza normal} que mantiene
+          el bloque sobre la superficie.
+        \item \textbf{Esa fuerza normal es el multiplicador de Lagrange}.
+        \item Casi 200 años después, Karush generalizó a desigualdades y
+          Kuhn--Tucker lo popularizó: nace la programación no lineal moderna.
+      \end{itemize}
+    \end{column}
+    \begin{column}{.40\textwidth}
+      \centering
+      \includegraphics[width=\textwidth]{images/fig_6_5.png}
+      \vspace{-1mm}
+      {\scriptsize\color{gray}Fig.~6.5 (p.~213): la normal de la rampa es el
+      multiplicador.}
+    \end{column}
+  \end{columns}
+  \fuente
+\end{frame}
+
+% =============================================================================
+\section{Condiciones KKT}
+% =============================================================================
+
+\begin{frame}{Lagrangiano con igualdades y desigualdades}
+  \small
+  Las KKT generalizan Lagrange a \textbf{desigualdades} $g(x)\le 0$:
+  \[
+    \min_x f(x)\ \ \text{s.t.}\ \ h(x)=0,\ \ g(x)\le 0
+    \qquad\text{\scriptsize\textcolor{gray}{(6.13a)--(6.13c)}}
+  \]
+  \[
+    L(x,\lambda,\mu)=f(x)+\lambda^{T}h(x)+\mu^{T}g(x)
+    \tag{6.14}
+  \]
+  con $\lambda\in\R^{m}$ y $\mu\in\R^{p}_{+}$, es decir $\mu\ge 0$.
+  \[
+    \min_x\ \sup_{\lambda;\,\mu\ge 0}\ f(x)+\lambda^{T}h(x)+\mu^{T}g(x) \tag{6.15}
+  \]
+  \begin{block}{Panel 6.2 --- Penalización infinita $\delta_C$}
+    \scriptsize
+    $\delta_C(x)=0$ si $x\in C$ e $\infty$ si $x\notin C$. Así $\delta_0(h(x))$
+    sirve para igualdades y $\delta_{\R_-}(g(x))$ para desigualdades. Se necesita
+    $\mu\ge 0$: si no, el supremo sería $\infty$ aun satisfaciendo la restricción.
+  \end{block}
+  \fuente
+\end{frame}
+
+\begin{frame}{Las cuatro condiciones KKT}
+  \small
+  \[
+    \begin{aligned}
+      \text{(estacionariedad)}\quad &
+        \nabla f(x^{*})+\lambda^{*T}\nabla h(x^{*})+\mu^{*T}\nabla g(x^{*})=0\\
+      \text{(factibilidad primal)}\quad &
+        h(x^{*})=0,\ \ g(x^{*})\le 0\\
+      \text{(factibilidad dual)}\quad & \mu^{*}\ge 0\\
+      \text{(holgura complementaria)}\quad & \mu^{*T}g(x^{*})=0
+    \end{aligned}
+    \qquad\text{\scriptsize\textcolor{gray}{(6.16a\text{--}d)}}
+  \]
+  \begin{block}{Cuándo son suficientes}
+    \small
+    Si $f$ y $g$ son convexas y $h$ es afín (problema \textbf{convexo}), las KKT
+    son \textbf{necesarias y suficientes} para el óptimo global. En problemas no
+    convexos dan condiciones \textbf{necesarias de primer orden}.
+  \end{block}
+  \begin{itemize}
+    \item \textbf{Estacionariedad}: el gradiente del objetivo vive en el span de
+      las normales de las restricciones \emph{activas}.
+    \item \textbf{Holgura complementaria}: o $\mu_j=0$ o $g_j(x^{*})=0$ —
+      una restricción inactiva \textbf{no} puede empujar el óptimo.
+  \end{itemize}
+  \fuente
+\end{frame}
+
+\begin{frame}{Geometría de la holgura complementaria}
+  \small
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{.50\textwidth}
+      \begin{itemize}
+        \item Para $g_j(x)\le 0$, la frontera tiene normal \textbf{saliente}
+          $\nabla g_j$; en ella sólo se puede mover en $d$ con
+          $\nabla g_j(x)\cdot d\le 0$.
+        \item Si la restricción está \textbf{activa}, la estacionariedad incluye
+          $\mu_j\nabla g_j(x)$ con $\mu_j\ge 0$: empuja \emph{contra} la frontera.
+        \item Si está \textbf{inactiva}, el término desaparece porque $\mu_j=0$.
+        \item $\mu_jg_j(x)=0$ garantiza que el término aparece \emph{si y sólo si}
+          la restricción está activa.
+      \end{itemize}
+    \end{column}
+    \begin{column}{.46\textwidth}
+      \centering
+      \includegraphics[width=\textwidth]{images/fig_6_6.png}
+      \vspace{-1mm}
+      {\scriptsize\color{gray}Fig.~6.6 (p.~216): izquierda, óptimo en el borde
+      (activa); derecha, en el interior (inactiva). En ambos $\mu^{T}g(x)=0$.}
+    \end{column}
+  \end{columns}
+  \fuente
+\end{frame}
+
+\begin{frame}{Perspectiva algorítmica: tres familias KKT}
+  \small
+  \begin{block}{R6.11 --- Algoritmos construidos sobre el sistema KKT}
+    \small
+    \begin{enumerate}
+      \item \textbf{Active-set (ASM) y SQP.} Se \emph{adivina} qué desigualdades
+        están activas y se convierten en igualdades; se resuelve el Lagrangiano
+        sin restricciones (Newton) y se \emph{prueba} si alguna entra o sale. SQP
+        aproxima $f$ con una cuadrática.
+      \item \textbf{Punto interior (IPM).} Se reemplaza cada $g_j(x)\le 0$ por una
+        \textbf{barrera logarítmica} $-t\log(-g_j(x))$; Newton sobre el objetivo
+        aumentado; cuando $t\to 0$ converge a un punto KKT (\S6.4).
+      \item \textbf{Lagrangiano aumentado (ALM).} Desigualdades $\to$ igualdades
+        con holguras ($g+s=0$, $s\ge 0$) y penalización $(\rho/2)\|g+s\|^2$. Un
+        bucle externo actualiza $(\lambda,\mu)$, uno interno minimiza en $(x,s)$.
+        Es la puerta a ADMM (\S6.5).
+    \end{enumerate}
+  \end{block}
+  \fuente
+\end{frame}
+
+\begin{frame}{R6.12 --- Cualificaciones: Slater, LICQ, MFCQ}
+  \small
+  \begin{block}{Condición de Slater (problemas convexos)}
+    \scriptsize
+    Basta que exista un punto \textbf{estrictamente factible} $x_0$ con
+    $h(x_0)=0$ y $g(x_0)<0$. Vale en \emph{un solo} $x_0$ y da un resultado
+    \textbf{global}: garantiza dualidad fuerte y que KKT sea necesaria y
+    suficiente. En LP se cumple automáticamente si el conjunto factible tiene
+    interior no vacío.
+  \end{block}
+  \begin{block}{LICQ (Linear Independence)}
+    \scriptsize
+    Los gradientes de \emph{todas} las restricciones activas deben ser linealmente
+    independientes. Garantiza que si $x^{*}$ es minimizador local \textbf{existen
+    multiplicadores únicos} que satisfacen KKT. No asegura por sí sola la
+    existencia de un optimizador.
+  \end{block}
+  \begin{block}{MFCQ (Mangasarian--Fromovitz)}
+    \scriptsize
+    Más débil que LICQ: los $\nabla h(x^{*})$ son independientes y \textbf{existe
+    una dirección} $d$ con $\nabla h_i(x^{*})\cdot d=0$ y
+    $\nabla g_j(x^{*})\cdot d<0$ para toda $j$ activa. Tolera dependencia lineal
+    entre desigualdades activas si existe esa dirección de descenso factible.
+  \end{block}
+  \fuente
+\end{frame}
+
+\begin{frame}{E6.2 --- Mínimos cuadrados con restricciones de caja}
+  \small
+  \[
+    \min_x\ \tfrac{1}{2}\norm{Ax-b}_2^{2}\quad\text{s.t.}\quad \ell\le x\le u
+    \qquad\text{\scriptsize\textcolor{gray}{(6.17a), (6.17b)}}
+  \]
+  Con duales $\mu$ (cotas inferiores) y $\nu$ (superiores),
+  $L=\tfrac12\norm{Ax-b}^2+\mu^{T}(\ell-x)-\nu^{T}(x-u)$; las KKT son
+  \[
+    A^{T}(Ax-b)-\mu+\nu=0,\quad \mu,\nu\ge 0,\quad
+    \mu^{T}(\ell-x)=0,\ \ \nu^{T}(x-u)=0.
+  \]
+  Convexo $\Rightarrow$ KKT necesaria y suficiente. KKT por coordenadas:
+  \vspace{1mm}
+  \begin{center}
+    \small
+    \begin{tabular}{@{}llll@{}}
+      \toprule
+      Caso & Activa & Multiplicador & Signo de $\partial f/\partial x_j$ \\
+      \midrule
+      $\ell_j<x^{*}_j<u_j$ & ninguna & $\mu_j=\nu_j=0$ & $=0$ \\
+      $x^{*}_j=\ell_j$ & inferior & $\mu_j\ge 0,\ \nu_j=0$ & $\le 0$ \\
+      $x^{*}_j=u_j$ & superior & $\mu_j=0,\ \nu_j\ge 0$ & $\ge 0$ \\
+      \bottomrule
+    \end{tabular}
+  \end{center}
+  \vspace{1mm}
+  {\footnotesize\color{gray}Forma técnica: $-\nabla f(x^{*})\in N_{[\ell,u]}(x^{*})$,
+  el \textbf{cono normal} de la caja. Por punto interior, los multiplicadores son
+  $\mu_j=t/(x_j-\ell_j)$ y $\nu_j=t/(u_j-x_j)$.}
+  \fuente
+\end{frame}
+
+\begin{frame}{R6.13 --- Propiedad de punto de silla}
+  \small
+  Un punto KKT $(x^{*},\lambda^{*},\mu^{*})$ es \textbf{punto de silla} del
+  Lagrangiano restringido:
+  \[
+    L(x^{*},\lambda,\mu)\ \le\ L(x^{*},\lambda^{*},\mu^{*})\ \le\ L(x,\lambda^{*},\mu^{*})
+    \tag{6.18}
+  \]
+  \begin{itemize}
+    \item Derecha: $x^{*}$ \textbf{minimiza} en primal con $\lambda^{*},\mu^{*}$
+      fijos.
+    \item Izquierda: $\lambda^{*},\mu^{*}$ \textbf{maximizan} en dual con
+      $x^{*}$ fijo.
+    \item En problemas no convexos la propiedad vale \textbf{sólo localmente}.
+  \end{itemize}
+  \begin{block}{Equivalencia (convexidad + diferenciabilidad + Slater)}
+    \small
+    Son equivalentes: (1) KKT se cumple en $(x^{*},\lambda^{*},\mu^{*})$;
+    (2) $(x^{*},\lambda^{*},\mu^{*})$ es punto de silla de $L$; (3) hay
+    \textbf{dualidad fuerte} y los óptimos se alcanzan:
+    $\min_{x\in S}f(x)=\max_{\lambda;\mu\ge0}\min_x L$.
+  \end{block}
+  \fuente
+\end{frame}
+
+% =============================================================================
+\section{Dualidad}
+% =============================================================================
+
+\begin{frame}{Función dual y problema dual}
+  \small
+  Dado el primal (6.19), la \textbf{función dual} es la minimización parcial del
+  Lagrangiano en $x$:
+  \[
+    \phi(\lambda,\mu)=\inf_x L(x,\lambda,\mu)
+    =\inf_x\big(f(x)+\lambda^{T}h(x)+\mu^{T}g(x)\big) \tag{6.20}
+  \]
+  \begin{itemize}
+    \item El ínfimo se toma sobre \emph{todo} $x$, no sólo el factible.
+    \item $\phi$ es \textbf{siempre cóncava}, aun si el primal es no convexo:
+      es el ínfimo puntual de funciones afines en $(\lambda,\mu)$.
+    \item El \textbf{problema dual} es
+      \[
+        \max_{\lambda;\ \mu\ge0}\ \phi(\lambda,\mu), \tag{6.21}
+      \]
+      y da una \textbf{cota inferior} del óptimo primal.
+  \end{itemize}
+  \begin{block}{Por qué importa}
+    \small
+    Sin desigualdades el dual es \textbf{sin restricciones} sobre $\lambda$; con
+    desigualdades hay \textbf{restricciones de positividad} $\mu\ge0$. Es un
+    problema de optimización por derecho propio, a menudo más fácil que el primal.
+  \end{block}
+  \fuente
+\end{frame}
+
+\begin{frame}{Dualidad débil y fuerte}
+  \small
+  \begin{block}{R6.15 --- Dualidad débil (siempre vale)}
+    \small
+    \[
+      \max_{\lambda;\mu\ge0}\phi(\lambda,\mu)\ \le\ \min_{x\in S}f(x) \tag{6.22}
+    \]
+    Y en puntos no óptimos: para cualquier primal factible $x$ y cualquier dual
+    factible $(\lambda,\mu)$,
+    \[
+      \phi(\lambda,\mu)\le f(x). \tag{6.23}
+    \]
+    Por eso \textbf{las soluciones duales son cotas inferiores seguras}, aunque se
+    admitan puntos no factibles.
+  \end{block}
+  \begin{block}{R6.16 --- Dualidad fuerte}
+    \small
+    Los óptimos coinciden:
+    \[
+      \phi(\lambda^{*},\mu^{*})=f(x^{*}). \tag{6.24}
+    \]
+    Vale para problemas \textbf{convexos} bajo regularidad leve (Slater). En
+    problemas no convexos puede haber \textbf{brecha de dualidad}.
+  \end{block}
+  \fuente
+\end{frame}
+
+\begin{frame}{R6.17 --- El dual mide sensibilidad: precios sombra}
+  \small
+  Las variables duales cuantifican la \textbf{sensibilidad del óptimo} a
+  perturbaciones del lado derecho. Con $h(x)=b$, $g(x)\le c$ y la función de valor
+  $v(b,c)=f(x^{*})$, bajo convexidad + Slater + diferenciabilidad:
+  \[
+    \lambda_j^{*}=-\frac{\partial v}{\partial b_j},\qquad
+    \mu_j^{*}=-\frac{\partial v}{\partial c_j}
+  \]
+  \begin{itemize}
+    \item $\lambda_j^{*}$ mide cuánto sube o baja el óptimo por unidad de aumento
+      en $b_j$.
+    \item Si una desigualdad está \textbf{activa}, $\mu_j^{*}$ es el
+      \textbf{costo marginal} de apretarla o aflojarla.
+    \item Si está \textbf{inactiva}, $\mu_j^{*}=0$: \textbf{no tiene efecto local}.
+    \item Si $v$ no es diferenciable, los multiplicadores están en el
+      \textbf{subgradiente}: $(-\lambda^{*},-\mu^{*})\in\partial v(b,c)$.
+  \end{itemize}
+  \fuente
+\end{frame}
+
+\begin{frame}{R6.19 --- El dual de un programa lineal}
+  \small
+  Partiendo del LP (6.25) y con multiplicadores $y$, se llega al par primal--dual:
+  \[
+    \begin{array}{ll}
+      \text{(Primal)} & \text{(Dual)}\\[1mm]
+      \max_{x\ge0}\ c^{T}x & \min_{y\ge0}\ b^{T}y\\
+      \text{s.t.}\ Ax\le b & \text{s.t.}\ A^{T}y\ge c
+    \end{array}
+    \qquad\text{\scriptsize\textcolor{gray}{(6.25),\ (6.33)}}
+  \]
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{.48\textwidth}
+      \textbf{Intuición.} Toda solución factible satisface $y^{T}Ax\le y^{T}b$. Si
+      además $y^{T}A\ge c^{T}$ (con $x\ge0$), entonces $y^{T}b$ es una
+      \textbf{cota superior} de $c^{T}x$. La más ajustada minimiza $y^{T}b$ con
+      $y\ge0$, $A^{T}y\ge c$.
+    \end{column}
+    \begin{column}{.48\textwidth}
+      \centering
+      \includegraphics[width=.92\textwidth]{images/fig_6_7.png}
+      \vspace{-2mm}
+      {\scriptsize\color{gray}Fig.~6.7 (p.~224): el primal tiene más restricciones
+      que variables; el dual, al revés.}
+    \end{column}
+  \end{columns}
+  \fuente
+\end{frame}
+
+\begin{frame}{E6.3 --- Un LP y su dual}
+  \small
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{.46\textwidth}
+      \textbf{Primal}
+      \[
+        \begin{array}{l}
+          \min\ 3x_1+5x_2\\
+          \text{s.t.}\ \ 2x_1+x_2=6\\
+          \phantom{\text{s.t.}}\ \ x_1,x_2\ge0
+        \end{array}
+      \]
+    \end{column}
+    \begin{column}{.46\textwidth}
+      \textbf{Dual}
+      \[
+        \begin{array}{l}
+          \max\ 6y\\
+          \text{s.t.}\ \ 2y\le 3\\
+          \phantom{\text{s.t.}}\ \ y\le 5
+        \end{array}
+      \]
+    \end{column}
+  \end{columns}
+  \vspace{2mm}
+  \[
+    y^{*}=\tfrac{3}{2}\ \Longrightarrow\ 6y^{*}=9
+    \;=\; f(x_1^{*},x_2^{*})=3(3)+5(0)\ \text{en}\ (3,0)
+  \]
+  \begin{block}{Lectura}
+    \small
+    El óptimo dual da la misma cota que el valor primal: \textbf{dualidad fuerte}.
+    La Fig.~6.8 (p.~225) muestra la combinación lineal de restricciones que
+    produce la cota.
+  \end{block}
+  \fuente
+\end{frame}
+
+\begin{frame}{R6.20 --- Dualidad para mínimos cuadrados con restricciones}
+  \small
+  Con $\min_x \tfrac12\norm{Ax-b}_2^2$ s.t. $Cx=d$ y
+  $L=\tfrac12\norm{Ax-b}^2+\lambda^{T}(Cx-d)$, la estacionariedad da
+  $(A^{T}A)x=A^{T}b-C^{T}\lambda$; usando la identidad cuadrática
+  $\min_x\tfrac12 x^{T}Qx-r^{T}x=-\tfrac12\langle r,Q^{\dagger}r\rangle$
+  sobre $\operatorname{range}(Q)$:
+  \[
+    \phi(\lambda)=-\tfrac12\big\langle r(\lambda),(A^{T}A)^{\dagger}r(\lambda)\big\rangle
+    +\tfrac12\norm{b}_2^{2}-\lambda^{T}d,
+    \quad r(\lambda)=A^{T}b-C^{T}\lambda \tag{6.35}
+  \]
+  \begin{block}{El beneficio numérico}
+    \small
+    El sistema KKT primal es \textbf{indefinido}, de tamaño $(n+m)\times(n+m)$.
+    El dual resuelve el \textbf{complemento de Schur}, $m\times m$ y
+    \textbf{definido positivo}:
+    \[
+      C(A^{T}A)^{-1}C^{T}\lambda=C(A^{T}A)^{-1}A^{T}b-d,
+      \qquad x^{*}=(A^{T}A)^{-1}(A^{T}b-C^{T}\lambda^{*}).
+    \]
+    Cuando $m\ll n$ (pocas restricciones, muchas variables) el punto de vista
+    dual es \textbf{computacionalmente atractivo}.
+  \end{block}
+  \fuente
+\end{frame}
+
+\begin{frame}{R6.21--R6.22 --- Conjugado de Fenchel y biconjugada}
+  \small
+  \begin{block}{R6.21 --- Función conjugada de Fenchel}
+    \small
+    \[
+      f^{*}(y)=\sup_x\big(y^{T}x-f(x)\big) \tag{6.36}
+    \]
+    Captura la \textbf{cota inferior afín más ajustada} de $f$ con pendiente $y$:
+    el conjunto de hiperplanos de soporte inferiores de $f$. Generaliza la
+    transformada de Legendre (\S6.6).
+  \end{block}
+  \begin{block}{R6.22 --- Teorema de Fenchel--Moreau}
+    \small
+    $f^{**}(x)=\sup_y(x^{T}y-f^{*}(y))$. Si $f$ es \textbf{propia, convexa y
+    semicontinua inferiormente}, entonces $f=f^{**}$ en $\operatorname{dom}(f)$.
+    Si $f$ es \textbf{no convexa}, $f^{**}$ es su \textbf{envolvente convexa
+    cerrada}. En general $f^{**}\le f$, con igualdad si y sólo si $f$ es convexa
+    y s.c.i.
+  \end{block}
+  \fuente
+\end{frame}
+
+\begin{frame}{E6.4 --- Envolvente convexa de una función no convexa}
+  \small
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{.50\textwidth}
+      Para $f(x)=\min(x^{2},|x|)$ —mínimo puntual de dos convexas, por tanto
+      \textbf{no convexa} y sin hiperplano de soporte único—, la envolvente
+      convexa es
+      \[
+        f^{**}(x)=\begin{cases}
+          x^{2} & |x|\le 0.5,\\
+          |x|-0.25 & |x|>0.5,
+        \end{cases} \tag{6.39}
+      \]
+      que es la \textbf{función de Huber}, muy usada en estadística robusta.
+      \vspace{1mm}
+
+      {\footnotesize\color{gray}Calcular $f^{*}$ y $f^{**}$ para este ejemplo es
+      el ejercicio 6--15. La Fig.~6.9 (p.~227) muestra el conjugado de $x^2$:
+      $f^{*}(y)=\tfrac14 y^2$.}
+    \end{column}
+    \begin{column}{.46\textwidth}
+      \centering
+      \includegraphics[width=\textwidth]{images/fig_6_10.png}
+      \vspace{-1mm}
+      {\scriptsize\color{gray}Fig.~6.10 (p.~228): $f$ y su envolvente convexa
+      $f^{**}$.}
+    \end{column}
+  \end{columns}
+  \fuente
+\end{frame}
+
+\begin{frame}{R6.23--R6.24 --- Fenchel--Rockafellar e hiperplanos de soporte}
+  \small
+  \textbf{Sólo igualdades} $h(x)=Ax-b$, usando
+  $\inf_x(f+\lambda^{T}Ax)=-f^{*}(-A^{T}\lambda)$:
+  \[
+    \phi(\lambda)=-\lambda^{T}b-f^{*}(-A^{T}\lambda) \tag{6.42}
+  \]
+  \textbf{Con desigualdades}, definiendo $\tilde f(x)=f(x)+\mu^{T}g(x)$ (aún
+  convexa):
+  \[
+    \phi(\lambda,\mu)=-\lambda^{T}b-\tilde f^{*}(-A^{T}\lambda) \tag{6.46}
+  \]
+  \begin{block}{R6.24 --- Lectura geométrica}
+    \small
+    En el primal se busca el \textbf{conjunto de nivel más bajo} de $f$ que corta
+    la región factible. En el dual se busca, recorriendo $\lambda$, la
+    \textbf{mejor cota inferior afín} (hiperplano de soporte) de $f$ que respeta
+    la restricción; \textbf{el $\lambda^{*}$ óptimo es la pendiente de ese
+    hiperplano}.
+  \end{block}
+  \fuente
+\end{frame}
+
+\begin{frame}{E6.5 --- Problema convexo escalar}
+  \small
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{.50\textwidth}
+      \[
+        \min_x f(x)=(x-2)^{2}+1\quad\text{s.t.}\quad h(x)=x-1=0
+      \]
+      Único factible: $x=1$. Con $L=(x-2)^2+1+\lambda(x-1)$:
+      \[
+        \phi(\lambda)=\inf_x L=-\tfrac14\lambda^{2}+\lambda+1 \tag{6.48}
+      \]
+      El dual se maximiza en $\lambda^{*}=2$, que corresponde a $x^{*}=1$ y
+      $f(x^{*})=2$. KKT: $\lambda^{*}=-f'(x^{*})=2$ cancela la pendiente en $x=1$.
+      La recta de soporte es $t=2-2(x-1)$.
+    \end{column}
+    \begin{column}{.46\textwidth}
+      \centering
+      \includegraphics[width=\textwidth]{images/fig_6_11.png}
+      \vspace{-1mm}
+      {\scriptsize\color{gray}Fig.~6.11 (p.~231): parábola, funciones inclinadas,
+      recta de soporte y $\phi(\lambda)$.}
+    \end{column}
+  \end{columns}
+  \fuente
+\end{frame}
+
+\begin{frame}{R6.25 + Panel 6.3 --- Precios sombra en economía}
+  \small
+  Para una firma que maximiza beneficio $\max_{x\ge0}p^{T}x$ s.t. $Ax\le r$,
+  $\mu_j^{*}=-\partial v/\partial r_j$: es \textbf{cuánto sube el beneficio
+  máximo} con una unidad extra del recurso $j$.
+  \begin{block}{Panel 6.3 --- Fábrica de cemento}
+    \scriptsize
+    Cemento regular $x_1$ (\$1) y especial $x_2$ (\$2). Recursos: 4 h de trabajo
+    ($r_1$) y 2 kg de material ($r_2$).
+    $\max x_1+2x_2$ s.t. $x_1+x_2\le4$, $x_2\le2$, $x_1,x_2\ge0$. Óptimo
+    $(2,2)$, valor $v=6$. Función de valor cóncava y lineal a trozos
+    $v(r_1,r_2)=r_1+r_2$ si $0\le r_2\le r_1$; $v=2r_1$ si $r_2>r_1\ge0$.
+    \vspace{1mm}
+
+    Con $r_2<r_1$: una hora extra de trabajo o un kg extra de material suben el
+    beneficio en \$1 cada uno (óptimos $(3,2)$ y $(1,3)$, valor 7). Con $r_2>r_1$
+    el trabajo es cuello de botella (\$2/h) y el material no tiene valor marginal.
+  \end{block}
+  {\footnotesize\color{gray}Principio económico: \textbf{sólo las restricciones
+  activas corresponden a recursos con valor marginal positivo}.}
+  \fuente
+\end{frame}
+
+% =============================================================================
+\section{Métodos de punto interior}
+% =============================================================================
+
+\begin{frame}{La idea: recorrer el interior}
+  \small
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{.50\textwidth}
+      \begin{itemize}
+        \item Los \textbf{IPM} recorren el \textbf{interior} de la región
+          factible; el simplex (Cap.~3) salta de vértice en vértice.
+        \item Escalan a problemas de \textbf{dimensión muy alta con fronteras
+          complejas} y se generalizan a convexos y no convexos.
+        \item En problemas convexos el óptimo es global, con complejidad
+          \textbf{polinomial}.
+        \item Principio: reemplazar el problema restringido por una
+          \textbf{serie de subproblemas sin restricciones}, con una
+          \textbf{barrera} que se vuelve infinita en la frontera.
+      \end{itemize}
+    \end{column}
+    \begin{column}{.46\textwidth}
+      {\footnotesize\color{gray}\textbf{Historia.} Los IPM se descubrieron varias
+      veces: Dikin en los 60, Fiacco--McCormick. Se consideraron imprácticos a
+      gran escala hasta el algoritmo primal-dual de \textbf{Karmarkar (1984)} para
+      LP, competitivo con el simplex. Hoy dominan los \textbf{primal-duales}:
+      convergencia más rápida y miden la brecha de dualidad.}
+    \end{column}
+  \end{columns}
+  \fuente
+\end{frame}
+
+\begin{frame}{R6.26 --- KKT perturbadas $\to$ barrera logarítmica}
+  \small
+  Para $g(x)\le0$, las tres primeras KKT no cambian; la cuarta pasa de
+  $\mu g(x)=0$ a
+  \[
+    \mu g(x)=-t,
+  \]
+  con $t$ relajado hacia $0$. Despejando $\mu=-t/g(x)$ y sustituyendo en el
+  gradiente:
+  \[
+    \nabla f(x)+\frac{-t}{g(x)}\nabla g(x)=0
+    \ \Longleftrightarrow\ \nabla\big(f(x)-t\log(-g(x))\big)=0
+  \]
+  es decir, el problema \textbf{sin restricciones}
+  \[
+    \min_x\ f(x)-t\log(-g(x)). \tag{6.52}
+  \]
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{.48\textwidth}
+      \begin{itemize}
+        \item La solución garantiza $g(x)\le0$ (el log exige $-g>0$) y (6.49) da
+          $\mu\ge0$: todas las KKT modificadas se cumplen.
+        \item La secuencia $x^{*}(t_k)$ es el \textbf{camino central}, siempre en
+          el interior. \emph{Continuation}: se usa $x^{*}(t_{k})$ como inicial
+          para $t_{k+1}$.
+      \end{itemize}
+    \end{column}
+    \begin{column}{.48\textwidth}
+      \centering
+      \includegraphics[width=\textwidth]{images/fig_6_12.png}
+      \vspace{-1mm}
+      {\scriptsize\color{gray}Fig.~6.12 (p.~235): barrera $-t\log(-g)$ para
+      varios $t$.}
+    \end{column}
+  \end{columns}
+  \fuente
+\end{frame}
+
+\begin{frame}{R6.27--R6.29 --- Barrera para LP y mínimos cuadrados}
+  \small
+  \begin{block}{R6.27 --- Varias restricciones: barrera compuesta}
+    \scriptsize
+    \[
+      \Phi(x)=-\sum_{j=0}^{m}\log\big(-g_j(x)\big) \tag{6.53}
+    \]
+  \end{block}
+  \begin{block}{R6.28 --- Barrera para el LP estándar $\min c^{T}x$ s.t. $Ax\le b,\ x\ge0$}
+    \scriptsize
+    \[
+      \min_x f_t(x)=c^{T}x-t\Big(\sum_{j=1}^{m}\log(b_j-a_j^{T}x)
+      +\sum_{j=1}^{n}\log(x_j)\Big) \tag{6.55}
+    \]
+    Gradiente y Hessiano:
+    $\nabla f_t=c+t(\sum_j a_j/(b_j-a_j^{T}x)-\sum_j e_j/x_j)$ y
+    $\nabla^2 f_t=t(\sum_j a_ja_j^{T}/(b_j-a_j^{T}x)^2+\sum_j e_je_j^{T}/x_j^2)$.
+    Newton con búsqueda lineal para mantener $Ax<b$; $t_{k+1}=0.9\,t_k$.
+  \end{block}
+  \begin{block}{R6.29 --- Mínimos cuadrados con $Cx\le d$}
+    \scriptsize
+    El Hessiano es $A^{T}A+t\nabla^2\Phi(x)$: cada iteración resuelve un sistema
+    de Newton con el término cuadrático $A^{T}A$ y las contribuciones diagonales
+    de la barrera. Potente en alta dimensión con álgebra lineal \textbf{dispersa}.
+  \end{block}
+  \fuente
+\end{frame}
+
+\begin{frame}{El camino central en la práctica}
+  \small
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{.46\textwidth}
+      \begin{itemize}
+        \item Con $t$ grande el objetivo se ve como $-\log(-g(x))$: minimizar
+          $g(x)$ da $x^{*}(\infty)$, el \textbf{centro analítico}, buena
+          inicialización para el primer $t$.
+        \item Con $t$ pequeño la penalización es muy empinada en la frontera y
+          poco profunda en el resto: Newton puede converger despacio.
+        \item Código 6.1 implementa la barrera con $t\to\infty$ (multiplicando la
+          barrera por $1/t$) para coincidir con la literatura.
+      \end{itemize}
+    \end{column}
+    \begin{column}{.50\textwidth}
+      \centering
+      \includegraphics[width=\textwidth]{images/fig_6_13.png}
+      \vspace{-1mm}
+      {\scriptsize\color{gray}Fig.~6.13 (p.~238): camino central en un LP
+      (izquierda) y en un QP (derecha). En el QP la trayectoria se pega rápido a
+      la frontera y luego la bordea despacio.}
+    \end{column}
+  \end{columns}
+  \vspace{1mm}
+  {\footnotesize\color{gray}En la práctica, los solvers modernos para LP/convexos
+  grandes suelen superar al simplex en problemas grandes o dispersos; en LP
+  pequeños o con estructura especial, un simplex optimizado sigue siendo
+  competitivo.}
+  \fuente
+\end{frame}
+
+% =============================================================================
+\section{ADMM}
+% =============================================================================
+
+\begin{frame}{La idea: splitting por direcciones alternadas}
+  \small
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{.50\textwidth}
+      \begin{itemize}
+        \item ADMM es un \textbf{método de splitting}: resuelve convexos
+          descomponiéndolos en subproblemas manejables, sobre todo cuando el
+          objetivo es \textbf{suma de dos funciones individualmente fáciles}.
+        \item Combina la \textbf{descomponibilidad del dual ascent} con la
+          \textbf{robustez del método de los multiplicadores}.
+        \item Usos: PCA robusto, inferencia MAP, decodificación de LP, modelos
+          gráficos, control con realimentación dispersa.
+      \end{itemize}
+    \end{column}
+    \begin{column}{.46\textwidth}
+      \begin{block}{R6.30 --- Forma compuesta}
+        \small
+        \[
+          \min_x f(x)+g(Ax)\ \leadsto\
+          \min_{x,z}f(x)+g(z)\ \text{s.t.}\ Ax=z
+        \]
+        Es la forma consenso con $B=-I$, $c=0$; la más fácil de aplicar a LASSO,
+        denoising por variación total y compressed sensing.
+      \end{block}
+    \end{column}
+  \end{columns}
+  \vspace{1mm}
+  {\footnotesize\color{gray}Introducir $z$ desacopla el problema: se \textbf{alterna}
+  minimizar $f$ con una penalización cuadrática y luego minimizar $g$ por separado,
+  a menudo con operadores proximales conocidos. La restricción $Ax=z$ se impone
+  suavemente vía la variable dual.}
+  \fuente
+\end{frame}
+
+\begin{frame}{R6.31 --- ADMM es primal-dual}
+  \small
+  ADMM es un caso especial del \textbf{Lagrangiano aumentado}: se forma
+  \[
+    L_\rho(x,z,\lambda)=f(x)+g(z)+\lambda^{T}(Ax+Bz-c)
+    +\frac{\rho}{2}\norm{Ax+Bz-c}^{2}
+  \]
+  y se \textbf{alternan} las actualizaciones. Para $\min f(x)+g(z)$ s.t. $x=z$:
+  \[
+    \begin{aligned}
+      x^{k+1} &= \argmin_x \Big(f(x)+\frac{\rho}{2}\norm{x-z^{k}+u^{k}}^{2}\Big),\\
+      z^{k+1} &= \argmin_z \Big(g(z)+\frac{\rho}{2}\norm{x^{k+1}-z+u^{k}}^{2}\Big),\\
+      u^{k+1} &= u^{k}+x^{k+1}-z^{k+1},
+    \end{aligned}
+  \]
+  con $u$ la \textbf{variable dual escalada} y $\rho>0$ el \textbf{parámetro de
+  penalización}.
+  \begin{block}{Pseudocódigo}
+    \scriptsize
+    \texttt{initialize x, z, u}; repetir hasta converger:
+    \texttt{x := prox\_f(-z-u, 1/rho)};
+    \texttt{z := prox\_g(-x-u, 1/rho)};
+    \texttt{u := u + x + z}.
+    Es un \textbf{dual ascent con regularización proximal} que amortigua las
+    actualizaciones duales (aplicación del algoritmo de Douglas--Rachford).
+  \end{block}
+  \fuente
+\end{frame}
+
+\begin{frame}{E6.6 --- Code Example: LASSO por ADMM}
+  \small
+  Para $\min_x \norm{Ax-b}_2^2+\lambda\norm{x}_1$ se introduce $z$ para el término
+  $\ell_1$ y se resuelve
+  \[
+    \min_{x,z}\ \norm{Ax-b}_2^{2}+\lambda\norm{z}_1
+    +\frac{\rho}{2}\norm{x-z}_2^{2}. \tag{6.58}
+  \]
+  Con $f(x)=\tfrac12\norm{Ax-b}^2$, $g(z)=\norm{z}_1$, las actualizaciones son
+  \textbf{cerradas}:
+  \[
+    \begin{aligned}
+      x^{k+1} &= (A^{T}A+\rho I)^{-1}\big(A^{T}b+\rho(z^{k}-u^{k})\big)\\
+      z^{k+1} &= S_{\lambda/\rho}(x^{k+1}+u^{k})\\
+      u^{k+1} &= u^{k}+x^{k+1}-z^{k+1},
+    \end{aligned}
+    \qquad\text{\scriptsize\textcolor{gray}{(6.60a\text{--}c)}}
+  \]
+  donde $S_\tau(x)=\sign(x)\max(|x|-\tau,0)$ es el \textbf{operador de
+  encogimiento} (soft thresholding).
+  \vspace{1mm}
+  {\footnotesize\color{gray}El código precomputa $A^{T}A$, $A^{T}b$ y
+  $A^{T}A+\rho I$; comprueba convergencia con residuo primal $\norm{x-z}$ y dual
+  $\rho\norm{z-z_{\text{old}}}$.}
+  \fuente
+\end{frame}
+
+\begin{frame}{R6.32 --- RPCA: PCA robusto mediante ADMM}
+  \small
+  PCA sufre con outliers y datos corruptos. \textbf{Robust PCA} descompone
+  \[
+    X=L+S, \tag{6.62}
+  \]
+  con $L$ de \textbf{bajo rango} y $S$ \textbf{dispersa} (outliers). Las
+  componentes principales de $L$ son robustas a los outliers de $S$.
+  \begin{itemize}
+    \item Se quiere $\min \rank(L)+\norm{S}_0$ s.t. $L+S=X$, pero ninguno es
+      convexo.
+    \item Relajación convexa (\textbf{principal component pursuit}):
+      \[
+        \min_{L,S}\ \norm{L}_{*}+\lambda\norm{S}_1\quad\text{s.t.}\quad L+S=X.
+        \tag{6.64}
+      \]
+    \item $\norm{\cdot}_{*}$ es la \textbf{norma nuclear}. Recupera la solución de
+      (6.63) con alta probabilidad si $\lambda=1/\sqrt{\max(n,m)}$, $L$ no es
+      dispersa y $S$ no es de bajo rango.
+  \end{itemize}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{.50\textwidth}
+      {\footnotesize\color{gray}ADMM usa dos operadores: \emph{encogimiento}
+      $\operatorname{shrink}(X,\tau)=\sign(X)\max(|X|-\tau,0)$ y
+      \textbf{SVT}, $SVT_\tau(X)=US_\tau(\Sigma)V^{*}$; el bucle alterna
+      $L:=SVT(X-S+Y/\mu,\,1/\mu)$, $S:=\operatorname{shrink}(X-L+Y/\mu,\,\lambda/\mu)$,
+      $Y:=Y+\mu(X-L-S)$.}
+    \end{column}
+    \begin{column}{.46\textwidth}
+      \centering
+      \includegraphics[width=\textwidth]{images/fig_6_14.png}
+      \vspace{-1mm}
+      {\scriptsize\color{gray}Fig.~6.14 (p.~242): PCA vs.\ PCA robusto frente a
+      outliers.}
+    \end{column}
+  \end{columns}
+  \fuente
+\end{frame}
+
+\begin{frame}{RPCA sobre caras + Panel 6.4}
+  \small
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{.50\textwidth}
+      \centering
+      \includegraphics[width=\textwidth]{images/fig_6_15.png}
+      \vspace{-1mm}
+      {\scriptsize\color{gray}Fig.~6.15 (p.~243): con una biblioteca de caras se
+      puede ``restar'' una oclusión (un bigote postizo) y revelar los rasgos más
+      probables debajo.}
+    \end{column}
+    \begin{column}{.46\textwidth}
+      \begin{block}{Panel 6.4 --- Datos científicos robustos}
+        \scriptsize
+        Los métodos robustos quitan outliers y rellenan inclusiones en campos de
+        velocidad de fluidos medidos por \textbf{PIV}. RPCA separa las
+        \textbf{estructuras coherentes de bajo rango en $L$} de los
+        \textbf{outliers dispersos en $S$}:
+        $[x_1\cdots x_m]=[\tilde x_1\cdots\tilde x_m]+[s_1\cdots s_m]$.
+        Es un denoising robusto sin eliminar las estructuras clave.
+      \end{block}
+      {\footnotesize\color{gray}Aplicaciones: videovigilancia (fondo en $L$,
+      movimiento en $S$), reconocimiento facial, LSI, matrix completion.}
+    \end{column}
+  \end{columns}
+  \fuente
+\end{frame}
+
+% =============================================================================
+\section{Cálculo de variaciones}
+% =============================================================================
+
+\begin{frame}{Funcionales y la ecuación de Euler--Lagrange}
+  \small
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{.48\textwidth}
+      El \textbf{cálculo de variaciones} optimiza \textbf{funcionales}: mapeos de
+      un espacio de funciones a los reales.
+      \[
+        J[y]=\int_a^b F\big(y(x),y'(x),x\big)\,dx \tag{6.66}
+      \]
+      El problema es hallar $y^{*}(x)$ que \textbf{extremice} $J[y]$. Sin
+      restricciones, la condición es
+      \[
+        \frac{\partial F}{\partial y}
+        -\frac{d}{dx}\left(\frac{\partial F}{\partial y'}\right)=0 \tag{6.67}
+      \]
+      el \textbf{análogo continuo de $\nabla f=0$}.
+    \end{column}
+    \begin{column}{.48\textwidth}
+      \begin{block}{Por qué importa}
+        \scriptsize
+        \begin{itemize}
+          \item \textbf{Física y mecánica}: principios de acción (clásica,
+            relatividad, campos cuánticos).
+          \item \textbf{Optimización con EDP} (Cap.~8): aletas de refrigeración,
+            el ala de un avión.
+          \item \textbf{Control óptimo} (Cap.~9): Pontryagin, Kalman,
+            programación dinámica.
+          \item \textbf{Machine learning} (Cap.~10): formulaciones variacionales,
+            neural operators.
+        \end{itemize}
+      \end{block}
+      {\scriptsize\color{gray}Origen: braquistócrona de Johann Bernoulli (s.\ XVII);
+      Euler y Lagrange en el XVIII.}
+    \end{column}
+  \end{columns}
+  \fuente
+\end{frame}
+
+\begin{frame}{R6.34 --- Principio de mínima acción}
+  \small
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{.52\textwidth}
+      Se reemplaza $F$ por el \textbf{Lagrangiano} $L(q(t),\dot q(t),t)$ en
+      coordenadas generalizadas. El funcional es la \textbf{integral de acción}:
+      \[
+        A[q]=\int_{t_0}^{t_1}L(q(t),\dot q(t),t)\,dt \tag{6.68}
+      \]
+      con $L=T-V$ (cinética menos potencial). El \textbf{principio de mínima
+      acción}: entre todas las trayectorias entre extremos fijos, la física es la
+      que hace \emph{estacionaria} la acción. Las ecuaciones de Euler--Lagrange:
+      \[
+        \frac{\partial L}{\partial q_j}
+        -\frac{d}{dt}\left(\frac{\partial L}{\partial\dot q_j}\right)=0 \tag{6.69}
+      \]
+      condiciones \textbf{necesarias}, igual que $\nabla_x f=0$.
+    \end{column}
+    \begin{column}{.44\textwidth}
+      \centering
+      \includegraphics[width=\textwidth]{images/fig_6_16.png}
+      \vspace{-1mm}
+      {\scriptsize\color{gray}Fig.~6.16 (p.~247): péndulos con longitud constante.
+      En coordenadas intrínsecas $q=(\theta,\dot\theta)$ las ecuaciones son mucho
+      más fáciles que en $(x,y)$; la ventaja crece en el péndulo doble.}
+    \end{column}
+  \end{columns}
+  \fuente
+\end{frame}
+
+\begin{frame}{R6.35 --- La primera variación se anula}
+  \small
+  Si $q(t)$ extremiza $A$, la acción debe ser insensible a perturbaciones
+  infinitesimales: $\delta A=0$. Con $q_\epsilon(t)=q(t)+\epsilon\eta(t)$,
+  $\eta(t_0)=\eta(t_1)=0$:
+  \[
+    \delta A=\left.\frac{d}{d\epsilon}A[q_\epsilon]\right|_{\epsilon=0}
+    =\int_{t_0}^{t_1}\Big(\frac{\partial L}{\partial q}\eta
+    +\frac{\partial L}{\partial\dot q}\dot\eta\Big)dt
+    \qquad\text{\scriptsize\textcolor{gray}{(6.74)}}
+  \]
+  Integrando por partes el segundo término (el borde se anula porque
+  $\eta(t_0)=\eta(t_1)=0$):
+  \[
+    \delta A=\int_{t_0}^{t_1}\Big(\frac{\partial L}{\partial q_j}
+    -\frac{d}{dt}\frac{\partial L}{\partial\dot q_j}\Big)\eta_j\,dt. \tag{6.77}
+  \]
+  \begin{block}{Conclusión}
+    \small
+    Como la integral debe anularse \textbf{para toda variación} $\eta(t)$, el
+    integrando se anula \textbf{punto a punto}: eso da Euler--Lagrange (6.78).
+    Es condición \textbf{necesaria} con extremos fijos. Las restricciones se tratan
+    metiéndolas en el Lagrangiano con multiplicadores o restringiendo las curvas
+    admisibles.
+  \end{block}
+  \fuente
+\end{frame}
+
+\begin{frame}{R6.36 --- Identidad de Beltrami}
+  \small
+  Si $L=L(y,y')$ \textbf{no depende explícitamente de $x$}, se usa la forma
+  simplificada
+  \[
+    L(y,y')-y'\frac{\partial L}{\partial y'}=\text{constante}.
+  \]
+  En la braquistócrona, con $L(y,y')=\dfrac{\sqrt{1+y'^{2}}}{\sqrt{y}}$ y
+  $\dfrac{\partial L}{\partial y'}=\dfrac{1}{\sqrt{y}}\dfrac{y'}{\sqrt{1+y'^{2}}}$:
+  \[
+    L-y'\frac{\partial L}{\partial y'}
+    =\frac{1}{\sqrt{y}\sqrt{1+y'^{2}}}=\text{constante}.
+  \]
+  Tomando la constante como $1/(2a)$:
+  \[
+    \frac{1}{\sqrt{y}\sqrt{1+y'^{2}}}=\frac{1}{2a}
+    \ \Longrightarrow\ 1+y'^{2}=4a^{2}y.
+  \]
+  \begin{block}{Para qué sirve}
+    \small
+    Reduce la ecuación de Euler--Lagrange (segundo orden) a una de \textbf{primer
+    orden}, resoluble por separación de variables. Es el primer paso de la
+    solución de la braquistócrona.
+  \end{block}
+  \fuente
+\end{frame}
+
+\begin{frame}{R6.37 --- La braquistócrona $\to$ la cicloide}
+  \small
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{.54\textwidth}
+      Curva de \textbf{mínimo tiempo} de deslizamiento sin fricción bajo gravedad
+      uniforme. La recta es el camino más corto, pero \textbf{curvar por debajo}
+      hace viajar más rápido al inicio.
+      \[
+        T[y]=\int_0^{x_1}\frac{\sqrt{1+y'^{2}}}{\sqrt{2gy}}\,dx
+        ,\quad L=\frac{\sqrt{1+y'^{2}}}{\sqrt{y}}
+      \]
+      Con Beltrami: $y'^{2}=4a^{2}y-1$. Parametrizando por un círculo que rueda:
+      \[
+        y(t)=a(1-\cos t),\qquad x(t)=\frac{a}{2}(t-\sin t).
+      \]
+      \begin{block}{Verificación numérica (pp.~251--253)}
+        \scriptsize
+        Con variaciones $q_\epsilon=q+\epsilon\eta$, el histograma de tiempos
+        muestra que la cicloide es la curva de \textbf{menor tiempo}.
+      \end{block}
+    \end{column}
+    \begin{column}{.42\textwidth}
+      \centering
+      \includegraphics[width=\textwidth]{images/fig_6_17.png}
+      \vspace{-1mm}
+      {\scriptsize\color{gray}Fig.~6.17 (p.~249): candidatas; la cicloide (roja)
+      llega primero. Abajo, $x$ frente a $t$.}
+    \end{column}
+  \end{columns}
+  \vspace{-1mm}
+  {\scriptsize\color{gray}Newton anotó la solución esa misma tarde y la envió
+  anónima; Bernoulli lo reconoció: ``conocí al león por su garra''.}
+  \fuente
+\end{frame}
+
+\begin{frame}{R6.38 --- La tautócrona: planteamiento}
+  \small
+  Huygens (s.\ XVII): la curva por la que una cuenta llega \textbf{al punto más
+  bajo en el mismo tiempo, sin importar desde dónde se suelte}.
+  \[
+    T[x]=\int_x^{x_*}\frac{\sqrt{1+y'^{2}}}{\sqrt{2gy}}\,dx
+    \ \text{constante para todo }x.
+  \]
+  Parametrizando por el tiempo, con llegada al fondo en $t=t^{*}$, se pide
+  $T=t^{*}-t$, de donde $dt=ds/v$ da
+  \[
+    \frac{\sqrt{\dot x^{2}+\dot y^{2}}}{\sqrt{2gy}}=1
+    \ \Longrightarrow\ \dot x^{2}+\dot y^{2}=2gy.
+  \]
+  \begin{block}{Qué se está pidiendo}
+    \small
+    Una sola curva que \textbf{iguale el tiempo de llegada desde cualquier punto
+    de partida}. La ecuación diferencial resultante describe una partícula en un
+    campo gravitatorio central; reconocerla como cicloide resuelve el problema.
+  \end{block}
+  \fuente
+\end{frame}
+
+\begin{frame}{R6.38 --- La cicloide satisface la tautocronía}
+  \small
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{.50\textwidth}
+      Con la parametrización estándar $x(t)=a(t-\sin t)$,
+      $y(t)=a(1-\cos t)$:
+      \[
+        \dot x=a(1-\cos t),\qquad \dot y=a\sin t,
+      \]
+      \[
+        \dot x^{2}+\dot y^{2}=a^{2}(1-\cos t)^{2}+a^{2}\sin^{2}t
+        =2a^{2}(1-\cos t).
+      \]
+      Como $y(t)=a(1-\cos t)$, queda
+      $\dot x^{2}+\dot y^{2}=2a^{2}y(t)$, y la condición
+      $\dot x^{2}+\dot y^{2}=2gy$ se cumple exactamente cuando $a^{2}=g$.
+    \end{column}
+    \begin{column}{.46\textwidth}
+      \centering
+      \includegraphics[width=.94\textwidth]{images/fig_6_21.png}
+      \vspace{-2mm}
+      {\scriptsize\color{gray}Fig.~6.21 (p.~254): cuatro trayectorias desde
+      puntos distintos llegan al fondo ($x=1$) al mismo tiempo ($t=1$).}
+    \end{column}
+  \end{columns}
+  \vspace{-1mm}
+  {\scriptsize\color{gray}Es la misma cicloide: la única curva que minimiza el
+  tiempo de descenso y a la vez iguala el tiempo desde cualquier punto.}
+  \fuente
+\end{frame}
+
+\begin{frame}{E6.7 --- El círculo maximiza el área a perímetro fijo}
+  \small
+  Problema \textbf{isoperimétrico}: maximizar el área $A$ con perímetro $L_0$
+  fijo. Hay un funcional a maximizar y \textbf{una restricción}: se introduce un
+  multiplicador de Lagrange y se aplica Euler--Lagrange al funcional combinado.
+  \vspace{1mm}
+
+  En polares $[r(\theta),\theta]$, $\theta\in[0,2\pi]$:
+  \[
+    L[r]=\int_0^{2\pi}\sqrt{r^{2}+\dot r^{2}}\,d\theta,\qquad
+    A[r]=\tfrac12\int_0^{2\pi}r^{2}\,d\theta,
+  \]
+  y el funcional aumentado usa $L(r,\dot r)=\tfrac12 r^{2}
+  -\lambda\sqrt{r^{2}+\dot r^{2}}$. Su Euler--Lagrange es
+  \[
+    \frac{d}{d\theta}\left(-\lambda\frac{\dot r}{\sqrt{r^{2}+\dot r^{2}}}\right)
+    -\left(r-\lambda\frac{r}{\sqrt{r^{2}+\dot r^{2}}}\right)=0.
+  \]
+  \begin{block}{Solución}
+    \small
+    $r(\theta)\equiv R$ constante la satisface (con $\lambda=R$). La restricción da
+    $R=L_0/(2\pi)$ y el área $\pi R^{2}$, \textbf{máxima de forma única} entre todas
+    las curvas de perímetro $L_0$.
+  \end{block}
+  \fuente
+\end{frame}
+
+\begin{frame}{R6.39 --- Transformada de Legendre y el Hamiltoniano}
+  \small
+  Para una coordenada $q_j$ se define el \textbf{momento}
+  $p_j=\partial L/\partial\dot q_j$, y el \textbf{Hamiltoniano}
+  \[
+    H(q,p,t)=p\dot q-L(q,\dot q,t),
+  \]
+  con $\dot q$ como función de $(q,p)$ al invertir $p=\partial L/\partial\dot q$.
+  La estacionariedad de la acción equivale al \textbf{sistema canónico de Hamilton}:
+  \[
+    \dot q_j=\frac{\partial H}{\partial p_j},\qquad
+    \dot p_j=-\frac{\partial H}{\partial q_j}.
+  \]
+  \begin{block}{El Hamiltoniano como forma dual}
+    \small
+    Una transformada de Legendre convierte velocidades en momentos. La estructura
+    \textbf{simpléctica} $\omega=\sum dq_j\wedge dp_j$ codifica cómo se emparejan
+    posiciones y momentos: asegura que Hamilton \textbf{conserva volumen en el
+    espacio de fases}. Con restricciones $h(q)=0$ se usa Dirac--Bergmann o
+    multiplicadores: el Hamiltoniano se aumenta con $\mu^{T}h(q,p)$.
+  \end{block}
+  \fuente
+\end{frame}
+
+\begin{frame}{R6.40 + E6.8 --- Legendre frente a Fenchel}
+  \small
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{.50\textwidth}
+      \begin{block}{R6.40 --- La misma fórmula}
+        \scriptsize
+        La transformada de Legendre se aplica a funciones \textbf{suaves y
+        convexas} y mapea $f(x)\to f^{*}(y)=\sup_x(xy-f(x))$ con $y=\nabla f(x)$.
+        El \textbf{conjugado de Fenchel} la extiende a cualquier convexa propia,
+        incluidas las \textbf{no diferenciables} o las que toman $+\infty$.
+        Ambas son \textbf{involutivas}: $f^{**}=f$. Fenchel sustenta la dualidad;
+        Legendre conecta energía $\leftrightarrow$ entropía y Lagrangiano
+        $\leftrightarrow$ Hamiltoniano.
+      \end{block}
+    \end{column}
+    \begin{column}{.46\textwidth}
+      \begin{block}{E6.8 --- Función cuadrática}
+        \scriptsize
+        Con $f(x)=\tfrac12 x^{2}$:
+        \[
+          f^{*}(y)=\sup_x\Big(xy-\tfrac12 x^{2}\Big),
+        \]
+        el maximizador es $x=y$, luego
+        \[
+          f^{*}(y)=y^{2}-\tfrac12 y^{2}=\tfrac12 y^{2}. \tag{6.80}
+        \]
+        Aquí \textbf{Legendre y Fenchel coinciden}, porque $f$ es convexa y
+        diferenciable en todas partes.
+      \end{block}
+    \end{column}
+  \end{columns}
+  \fuente
+\end{frame}
+
+\begin{frame}{R6.41 --- KKT y dualidad en dimensión infinita}
+  \small
+  \[
+    \min\ J[y]\quad\text{s.t.}\quad y\in Y,\ \ g_j[y]\ge0,\ j=1,\dots,m,
+  \]
+  con $Y$ un espacio de funciones y restricciones que pueden ser integrales. Las
+  KKT son \textbf{análogas al caso finito}: estacionariedad vía una
+  \textbf{derivada funcional} (análoga a Euler--Lagrange), factibilidad primal y
+  dual, holgura complementaria y posiblemente condiciones de frontera o
+  \textbf{transversalidad}.
+  \begin{block}{Dos estrategias}
+    \small
+    \begin{itemize}
+      \item \textbf{Indirectos}: se aplica Euler--Lagrange o KKT y se obtienen
+        \textbf{ecuaciones diferenciales} que se resuelven analítica o
+        numéricamente. Ventaja: expresión más precisa (p.\ ej.\ las
+        \textbf{ecuaciones adjuntas}).
+      \item \textbf{Directos}: se \textbf{discretiza} el espacio de funciones
+        (elementos finitos, diferencias finitas) y se resuelve un problema
+        finito-dimensional grande con punto interior o SQP. Ventaja: ya hay
+        solvers dispersos.
+    \end{itemize}
+  \end{block}
+  \fuente
+\end{frame}
+
+\begin{frame}{R6.42 --- Tipos de derivadas}
+  \small
+  \begin{block}{Total (caso finito)}
+    \scriptsize
+    Para $f:\R^{n}\to\R$, $Df(x)=\nabla f(x)$ con
+    $f(x+\delta)=f(x)+\nabla f(x)^{T}\delta+o(\norm{\delta})$. Little-$o$
+    significa que el resto desaparece más rápido que linealmente; $O$ sólo lo
+    acota.
+  \end{block}
+  \begin{block}{Funcional}
+    \scriptsize
+    $\delta A[q;\eta]=\frac{d}{d\epsilon}A[q+\epsilon\eta]|_{\epsilon=0}
+    =\int\frac{\delta A}{\delta q(t)}\cdot\eta(t)\,dt$: define $\delta A/\delta q$
+    como el gradiente en espacios infinito-dimensionales.
+  \end{block}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{.48\textwidth}
+      \begin{block}{Gâteaux (más débil)}
+        \scriptsize
+        $Df(q;\eta)=\lim_{\epsilon\to0}\frac{A(q+\epsilon\eta)-A(q)}{\epsilon}$:
+        generaliza la derivada direccional y \textbf{puede existir aunque $A$ no
+        sea Fréchet-diferenciable}.
+      \end{block}
+    \end{column}
+    \begin{column}{.48\textwidth}
+      \begin{block}{Fréchet (más fuerte)}
+        \scriptsize
+        Existe operador lineal acotado $L$ con
+        $\lim_{\norm{\eta}\to0}\frac{|A(q+\eta)-A(q)-L(\eta)|}{\norm{\eta}}=0$.
+        Fréchet $\Rightarrow$ Gâteaux; el recíproco no siempre vale.
+      \end{block}
+    \end{column}
+  \end{columns}
+  \vspace{1mm}
+  {\footnotesize\color{gray}En la práctica, Gâteaux es la más fácil de calcular y
+  la más débil; Fréchet la más exigente.}
+  \fuente
+\end{frame}
+
+% =============================================================================
+\section{Cierre}
+% =============================================================================
+
+\begin{frame}{Puntos para recordar}
+  \small
+  \begin{enumerate}
+    \item \textbf{Lagrange}: $\nabla f$ normal a las restricciones; los
+      $\lambda_j$ son sus coordenadas en la base de normales.
+    \item \textbf{KKT}: estacionariedad, factibilidad primal y dual, y holgura
+      complementaria. Necesarias siempre; suficientes si el problema es convexo.
+    \item \textbf{Dualidad}: el dual es siempre cóncavo y da una cota inferior.
+      Las variables duales son derivadas de la función de valor
+      (\textbf{precios sombra}).
+    \item \textbf{Fenchel}: $f^{*}$ y $f^{**}$; la biconjugada es la envolvente
+      convexa, y el dual tiene forma explícita vía el conjugado.
+    \item \textbf{Punto interior}: barrera logarítmica y camino central;
+      $\mu g=-t$, se continúa en $t\to0$.
+    \item \textbf{ADMM}: splitting primal-dual alternado; subproblemas proximales
+      cerrados (LASSO, RPCA).
+    \item \textbf{Variaciones}: Euler--Lagrange, braquistócrona y tautócrona (la
+      cicloide), Legendre/Hamilton, derivadas funcionales.
+  \end{enumerate}
+  \fuente
+\end{frame}
+
+\begin{frame}{El mapa completo}
+  \centering
+  \small
+  \vspace{1mm}
+  \begin{tabular}{@{}p{0.34\textwidth}p{0.58\textwidth}@{}}
+    \toprule
+    \textbf{Herramienta} & \textbf{Qué problema resuelve} \\
+    \midrule
+    Multiplicadores de Lagrange & Igualdades $h(x)=0$ \\
+    Condiciones KKT & Desigualdades $g(x)\le0$ y mixtas \\
+    Dualidad y precios sombra & Cotas inferiores y sensibilidad \\
+    Conjugado de Fenchel & Forma explícita del dual; envolvente convexa \\
+    Punto interior & Restringidos de alta dimensión, frontera compleja \\
+    ADMM & $f+g$ separables; proximales simples \\
+    Cálculo de variaciones & Optimizar funcionales, dimensión infinita \\
+    \bottomrule
+  \end{tabular}
+  \vspace{3mm}
+
+  {\footnotesize\color{gray}La pregunta de fondo del capítulo: ¿cómo mover las
+  restricciones \emph{dentro} del objetivo sin perder la geometría del óptimo?}
+\end{frame}
+
+\begin{frame}{Para profundizar}
+  \small
+  \textbf{Libros}
+  \begin{itemize}
+    \item Bertsekas, \emph{Constrained Optimization and Lagrange Multiplier Methods} (2014).
+    \item Rockafellar, \emph{Conjugate Duality and Optimization} (1974).
+    \item Wright, \emph{Primal-Dual Interior-Point Methods} (1997).
+    \item Marsden y Ratiu, \emph{Introduction to Mechanics and Symmetry} (2009).
+  \end{itemize}
+  \vspace{2mm}
+  \textbf{Artículos fundacionales}
+  \begin{itemize}
+    \item Rockafellar, \emph{Lagrange multipliers and optimality}, SIAM Review (1993).
+    \item Boyd et al., \emph{Distributed optimization and statistical learning via ADMM}, Found.\ Trends ML (2011).
+    \item Candès et al., \emph{Robust principal component analysis?}, J.\ ACM (2011).
+  \end{itemize}
+\end{frame}
+
+% =============================================================================
+\end{document}
