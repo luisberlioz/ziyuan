@@ -189,7 +189,7 @@ A continuación se enumeran la lista de temas de presentación de la clase basad
   - El célebre último teorema de Fermat (516)
   - La Ilustración del siglo XVIII (520)
   - El *Treatise of Fluxions* de Maclaurin (524)
-  - Vida y contribuciones de Euler (527)  **Solanyi Damaris**
+  - Vida y contribuciones de Euler (527)  **Solanyi Damaris 03/12/2026**
 - **10.3 El príncipe de los matemáticos: Carl Friedrich Gauss** (539)
   - El período de la Revolución Francesa: Lagrange, Monge y Carnot (539)
   - Las *Disquisitiones Arithmeticae* de Gauss (546)
@@ -243,7 +243,7 @@ A continuación se enumeran la lista de temas de presentación de la clase basad
   - El intuicionismo de Brouwer (711)
 - **Axiomática de Conjuntos**
   - El sistema Zermelo-Fraenkel-Choice (ZFC)
-  - Von Neumann-Bernays-Godel (NBG)
+  - Von Neumann-Bernays-Godel (NBG)  **Olvan Rene Martínez 03/12/2026**
   - Teoría de conjuntos de Tarski-Grothendiek
 
 ## Capítulo 13 — Extensiones y generalizaciones: Hardy, Hausdorff y Noether — p. 721
