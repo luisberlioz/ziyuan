@@ -258,7 +258,7 @@ A continuación se enumeran la lista de temas de presentación de la clase basad
   - Banach y los espacios lineales normados (733)
 - **13.3 Algunos desarrollos del siglo XX** (735)
   - La teoría de anillos de Emmy Noether (735)
-  - Von Neumann y la computadora (741)  **William Antonio Ruiz 13/10/2026**
+  - Von Neumann y la computadora (741)  **William Antonio Ruiz 07/12/2026**
   - Las mujeres en la matemática moderna (744)  **William Antonio Ruiz 13/10/2026**
   - Algunos avances recientes (747)
 
