@@ -424,8 +424,9 @@
   \begin{itemize}
     \item \textbf{Estacionariedad}: el gradiente del objetivo vive en el span de
       las normales de las restricciones \emph{activas}.
-    \item \textbf{Holgura complementaria}: o $\mu_j=0$ o $g_j(x^{*})=0$ —
-      una restricción inactiva \textbf{no} puede empujar el óptimo.
+  \item \textbf{Holgura complementaria}: Para satisfacer $\mu^{*T}g(x^{*})=0
+      $, o $\mu_j=0$ o $g_j(x^{*})=0$, o ambas.
+
   \end{itemize}
   \fuente
 \end{frame}
@@ -478,6 +479,7 @@
 \end{frame}
 
 \begin{frame}{R6.12 --- Cualificaciones: Slater, LICQ, MFCQ}
+    Las condiciones que garantizan la regularidad se conocen como \emph{contraint qualifications}
   \small
   \begin{block}{Condición de Slater (problemas convexos)}
     \scriptsize
@@ -575,7 +577,7 @@
     =\inf_x\big(f(x)+\lambda^{T}h(x)+\mu^{T}g(x)\big) \tag{6.20}
   \]
   \begin{itemize}
-    \item El ínfimo se toma sobre \emph{todo} $x$, no sólo el factible.
+      \item El ínfimo se toma sobre \emph{todo} $x$, no sólo los puntos  factibles.
     \item $\phi$ es \textbf{siempre cóncava}, aun si el primal es no convexo:
       es el ínfimo puntual de funciones afines en $(\lambda,\mu)$.
     \item El \textbf{problema dual} es
