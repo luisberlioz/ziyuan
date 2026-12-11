@@ -1,4 +1,9 @@
 # Temas de Presentación para Historia MM-517
+
+## Presentaciones en linea:
+
+* Solanyi Rivas: https://youtu.be/v6cyjOd7gs0
+* William Ruiz: https://youtu.be/o3YC1kCwvRs?feature=shared
  
 ## Recursos digitales:
 
