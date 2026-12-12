@@ -4,6 +4,7 @@
 
 * Solanyi Rivas: https://youtu.be/v6cyjOd7gs0
 * William Ruiz: https://youtu.be/o3YC1kCwvRs?feature=shared
+* Darwin Pavón: https://youtu.be/1r1dWYk2qNY
  
 ## Recursos digitales:
 
